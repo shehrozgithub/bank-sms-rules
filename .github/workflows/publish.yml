@@ -1,0 +1,46 @@
+name: Sign and publish rules
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ rules.txt ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the file
+        run: |
+          head -1 rules.txt | grep -qx "BANK-SMS-RULES 1" || { echo "::error::rules.txt must start with BANK-SMS-RULES 1"; exit 1; }
+          grep -qE '^version [0-9]+$' rules.txt || { echo "::error::rules.txt needs a 'version <number>' line"; exit 1; }
+          # Guard against personal data: real SMS amounts/accounts are long digit runs
+          if grep -vE '^(version |#)' rules.txt | grep -qE '[0-9]{5,}'; then
+            echo "::error::rules.txt contains long numbers — remove personal data before publishing"; exit 1
+          fi
+
+      - name: Sign
+        env:
+          KEY: ${{ secrets.RULES_SIGNING_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::error::Add the RULES_SIGNING_KEY secret (see README)"; exit 1; fi
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.pem"
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/key.pem" -out rules.sig rules.txt
+          rm "$RUNNER_TEMP/key.pem"
+          # Double-check with the public key the app uses
+          openssl dgst -sha256 -verify public-key.pem -signature rules.sig rules.txt
+
+      - name: Publish to the rules-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view rules-latest >/dev/null 2>&1; then
+            gh release create rules-latest --title "Latest reading rules" \
+              --notes "Downloaded by the Bank SMS Expenses app. Signed; the app rejects unsigned or changed files."
+          fi
+          gh release upload rules-latest rules.txt rules.sig --clobber

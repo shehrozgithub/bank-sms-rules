@@ -1,0 +1,7 @@
+BANK-SMS-RULES 1
+version 2026120301
+
+# Reading rules for the Bank SMS Expenses app.
+# Each rule says, for one kind of bank SMS, which line holds the amount, shop, date, card...
+# Add formats shared from the app (Settings > Taught formats > Share) below, then raise "version".
+# Never put real SMS, names, account numbers or amounts here.
