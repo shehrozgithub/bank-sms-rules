@@ -1,7 +1,139 @@
 BANK-SMS-RULES 1
-version 2026120301
+version 2026120701
 
-# Reading rules for the Bank SMS Expenses app.
-# Each rule says, for one kind of bank SMS, which line holds the amount, shop, date, card...
-# Add formats shared from the app (Settings > Taught formats > Share) below, then raise "version".
+# Reading rules ("formula sheet") for the Bank SMS Expenses app.
 # Never put real SMS, names, account numbers or amounts here.
+#
+# Line rules — for messages made of "Label: value" lines. The rule is chosen by the message's
+# first line (digits removed). Each following line: <label><TAB><FIELD>.
+#   FIELD = AMOUNT SHOP DATE CARD ACCOUNT BALANCE FEES SERVICE REFERENCE COUNTRY
+# Sentence rules — "pattern DEBIT|CREDIT <template>" with placeholders:
+#   {amount} {currency} {shop} {date} {card} {account} {balance} {balcur} {country} {ref} {service}
+#   *  = any text      [ ... ] = optional part
+# Skip phrases — "otp <text>", "declined <text>", "notice <text>": messages containing the text
+# are not transactions.
+
+# ===================== SAB (Saudi Awwal Bank) =====================
+
+# --- Card use: "SAB mada(Atheer) Card (1234) from (***567) was used at SHOP for SAR 45.00 on 2026-12-07 13:18:00."
+# International first (has "in COUNTRY"), then local, then online (date on its own line).
+pattern DEBIT Card ({card}) [from ({account})] was used at {shop} for {currency} {amount} in {country} on {date} [Balance: {balcur} {balance}]
+pattern DEBIT Card ({card}) [from ({account})] was used at {shop} for {currency} {amount} on {date} [Balance: {balcur} {balance}]
+pattern DEBIT Card ({card}) [from ({account})] was used at {shop} for {currency} {amount} Date: {date} [Balance: {balcur} {balance}]
+
+# --- Transfers
+rule DEBIT Debit transfer: International
+country	COUNTRY
+from	ACCOUNT
+to	SHOP
+amount	AMOUNT
+fees	FEES
+date	DATE
+end
+
+rule DEBIT Debit transfer: Local
+from	ACCOUNT
+to	SHOP
+amount	AMOUNT
+fees	FEES
+date	DATE
+end
+
+rule DEBIT Funds Transfer Accepted
+from	ACCOUNT
+to	SHOP
+amount	AMOUNT
+fees	FEES
+date	DATE
+ref	REFERENCE
+end
+
+rule DEBIT Debit transfer: Between Your Accounts
+from	ACCOUNT
+amount	AMOUNT
+date	DATE
+end
+
+rule CREDIT Credit transfer: Between Your Accounts
+to	ACCOUNT
+amount	AMOUNT
+date	DATE
+end
+
+# --- Salary
+rule CREDIT Credit transfer: Salary
+amount	AMOUNT
+to	ACCOUNT
+date	DATE
+end
+
+rule CREDIT Salary Transfer
+to	ACCOUNT
+amount	AMOUNT
+on	DATE
+end
+
+# --- Credit card bill payment (money out of the account)
+rule DEBIT Credit Card: Payment
+card	CARD
+amount	AMOUNT
+from	ACCOUNT
+date	DATE
+end
+
+# --- Bills and government
+rule DEBIT Bill Payment
+from	ACCOUNT
+biller	SHOP
+service	SERVICE
+invoice number	REFERENCE
+amount	AMOUNT
+date	DATE
+end
+
+rule DEBIT MOI Payments
+from	ACCOUNT
+amount	AMOUNT
+invoice number	REFERENCE
+provider	SHOP
+service	SERVICE
+date	DATE
+end
+
+# --- Loans and finance
+rule DEBIT Debit transfer: Loan Instalment
+from	ACCOUNT
+instalment	AMOUNT
+for	SERVICE
+date	DATE
+end
+
+rule DEBIT Debit transfer: Finance Installment
+from	ACCOUNT
+installment	AMOUNT
+for	SERVICE
+date	DATE
+end
+
+# --- Not transactions
+otp One Time Password
+declined Insufficient funds
+notice statement has been issued
+notice Statement Issued
+
+# ===================== Alawwal Bank (now SAB) =====================
+
+rule DEBIT MOI Payment
+from	ACCOUNT
+biller	SHOP
+amount	AMOUNT
+balance	BALANCE
+date	DATE
+end
+
+# One-line messages: "Credit Card: Payment Card: ***1234 ;Credit Card Amount:SAR 3000 From: ***5678 Date:2026-11-14 09:00:00"
+pattern DEBIT Credit Card: Payment Card: {card} * Amount: {currency} {amount} From: {account} Date: {date}
+pattern CREDIT Credit Transaction: * Via: {shop} Amount: {currency} {amount} To: {account} Date: {date}
+
+# ===================== STC =====================
+notice Subscribe to sawa

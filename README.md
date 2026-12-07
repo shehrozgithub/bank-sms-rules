@@ -31,9 +31,25 @@ never stored in this repository.
 ## File format
 ```
 BANK-SMS-RULES 1
-version 2026120301
-rule DEBIT <first line of the SMS, digits removed>
-<line label><TAB><AMOUNT|SHOP|DATE|CARD|ACCOUNT|BALANCE>
+version 2026120701
+
+# Line rule: for "Label: value" messages, chosen by the first line (digits removed)
+rule DEBIT <first line of the SMS>
+<line label><TAB><AMOUNT|SHOP|DATE|CARD|ACCOUNT|BALANCE|FEES|SERVICE|REFERENCE|COUNTRY>
 end
+
+# Sentence rule: placeholders {amount} {currency} {shop} {date} {card} {account}
+# {balance} {balcur} {country} {ref} {service};  * = any text;  [ ... ] = optional
+pattern DEBIT Card ({card}) [from ({account})] was used at {shop} for {currency} {amount} on {date}
+
+# Not transactions: messages containing the text
+otp <text>
+declined <text>
+notice <text>
 ignore <first line of a kind of SMS that is never a transaction>
 ```
+Order the app uses: formats taught on the phone → line rules → patterns (top to bottom) →
+the app's built-in readers. Unknown lines are skipped, so older app versions still use the rest.
+
+**Keep the app's copy in step:** the app ships a copy of this file
+(`bank-sms-expenses/app/src/main/assets/rules.txt`) and uses whichever version is higher.
