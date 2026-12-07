@@ -1,5 +1,5 @@
 BANK-SMS-RULES 1
-version 2026120701
+version 2026120702
 
 # Reading rules ("formula sheet") for the Bank SMS Expenses app.
 # Never put real SMS, names, account numbers or amounts here.
@@ -7,9 +7,10 @@ version 2026120701
 # Line rules — for messages made of "Label: value" lines. The rule is chosen by the message's
 # first line (digits removed). Each following line: <label><TAB><FIELD>.
 #   FIELD = AMOUNT SHOP DATE CARD ACCOUNT BALANCE FEES SERVICE REFERENCE COUNTRY
-# Sentence rules — "pattern DEBIT|CREDIT <template>" with placeholders:
+# Sentence rules — "pattern DEBIT|CREDIT <template> [=> Type name]" with placeholders:
 #   {amount} {currency} {shop} {date} {card} {account} {balance} {balcur} {country} {ref} {service}
 #   *  = any text      [ ... ] = optional part
+#   Tip: follow {shop}, {country} and {service} with fixed words, not with * (otherwise they are cut short).
 # Skip phrases — "otp <text>", "declined <text>", "notice <text>": messages containing the text
 # are not transactions.
 
@@ -135,5 +136,67 @@ end
 pattern DEBIT Credit Card: Payment Card: {card} * Amount: {currency} {amount} From: {account} Date: {date}
 pattern CREDIT Credit Transaction: * Via: {shop} Amount: {currency} {amount} To: {account} Date: {date}
 
-# ===================== STC =====================
+# SAB reversal of an international card purchase (money back)
+pattern CREDIT has been reversed on * Card ({card}) at {shop} in {country} Exchange rate: * Total amount in {currency}: {amount} Date: {date} [Balance: {balcur} {balance}] => Reversal
+
+# SAB / SABB Arabic reversal
+rule CREDIT حوالة عكسية
+بطاقة	CARD
+مبلغ	AMOUNT
+لدى	SHOP
+رصيد	BALANCE
+في	DATE
+end
+
+# SAB notices
+notice Approval Required
+notice daily purchase limit
+
+# Alawwal one-line Arabic card use: "تمت عملية على بطاقة إئتمانية رقم 1234 مبلغ SAR 45.00 في... لدى NETFLIX.COMالرصيد المستحق..."
+pattern DEBIT تمت عملية على بطاقة * رقم {card} مبلغ {currency} {amount} في * لدى {shop} الرصيد المستحق
+
+# ===================== Bank AlJazira =====================
+# "شراء عبر نقاط البيع أثير / بطاقة ائتمانية : 1234 / بمبلغ :SAR 45.00 / لدى : SHOP / في : 13:18 07-12-2026 / الرصيد المتاح :SAR ..."
+# (also "شراء عبر الانترنت", where the currency comes after the amount)
+pattern DEBIT بطاقة ائتمانية : {card} بمبلغ : [{currency}] {amount} [{currency}] لدى : {shop} في : {date} [الرصيد المتاح : {balcur} {balance}]
+notice تأكيد السداد
+
+# ===================== Al Rajhi =====================
+declined رفض العملية
+otp رمز مؤقت
+# "شراء إنترنت بـSR 120.00 / عبر1234;فيزا / لـSAUDI ELE / رصيد:5000.00 SR / 7/12/26 13:18"
+pattern DEBIT شراء * بـ {currency} {amount} عبر {card} * لـ {shop} رصيد: {balance} {balcur} {date}
+# "بطاقة فيزا:سداد بـSR 500 / عبر1234;فيزا / رصيد:5000 SR / 7/12/26 9:05"
+pattern DEBIT بطاقة * : سداد بـ {currency} {amount} عبر {card} * رصيد: {balance} {balcur} {date} => Credit card payment
+# "تحويل الى حساب دراهم / من:1234 / مبلغ:SR 300 / الى:NAME / 7/12/26 13:18"
+pattern DEBIT تحويل الى حساب دراهم من: {account} مبلغ: {currency} {amount} الى: {shop} {date} => Transfer between my accounts
+
+# ===================== alinma =====================
+otp Please use the code
+otp activation code
+notice Statement Issuance
+pattern CREDIT Incoming Local Transfer Amount {amount} {currency} From {shop} Account {account} At {date}
+pattern DEBIT Outgoing Local Transfer Amount {amount} {currency} * To {shop} To Account: * On {date}
+pattern CREDIT Profit Credit Amount {amount} {currency} to {account} at {date} => Profit
+pattern DEBIT mada Atheer Purchase {amount} {currency} Card {card} * At {shop} {date}
+pattern DEBIT POS Purchase {currency} {amount} * card {card} * At {shop} On {date}
+pattern DEBIT Payment to Credit Card: {card} Amount: {amount} {currency} From: {account} On: {date} => Credit card payment
+pattern DEBIT Standing Order Execution * Amount: {amount} {currency} From: {account} To: {shop} To Account: * In: {date} => Standing order
+pattern CREDIT purchase reversal {amount} {currency} Credit Card {card} From {shop} At {date} [Remaining Balance {balance} {balcur}] => Reversal
+pattern DEBIT Amount: {amount} {currency} Entity: {shop} Service: {service} Date: {date} => Payment
+
+# ===================== D360 Bank =====================
+rule DEBIT سداد:فاتورة
+مبلغ	AMOUNT
+جهة	SHOP
+رقم	REFERENCE
+في	DATE
+end
+
+# ===================== STC (mobile, not bank) =====================
 notice Subscribe to sawa
+notice Your account refilled
+notice roaming call charge
+notice Special offers for you
+notice باقات سوا
+notice أسعار التجوال
