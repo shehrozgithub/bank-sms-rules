@@ -1,5 +1,5 @@
 BANK-SMS-RULES 1
-version 2026120702
+version 2026122701
 
 # Reading rules ("formula sheet") for the Bank SMS Expenses app.
 # Never put real SMS, names, account numbers or amounts here.
@@ -8,7 +8,8 @@ version 2026120702
 # first line (digits removed). Each following line: <label><TAB><FIELD>.
 #   FIELD = AMOUNT SHOP DATE CARD ACCOUNT BALANCE FEES SERVICE REFERENCE COUNTRY
 # Sentence rules — "pattern DEBIT|CREDIT <template> [=> Type name]" with placeholders:
-#   {amount} {currency} {shop} {date} {card} {account} {balance} {balcur} {country} {ref} {service}
+#   {amount} {fees} {currency} {shop} {date} {card} {account} {balance} {balcur} {country} {ref} {service}
+#   ({fees} is added to {amount}: "PKR 25.00 and Tax/Charges 4.00" = 29)
 #   *  = any text      [ ... ] = optional part
 #   Tip: follow {shop}, {country} and {service} with fixed words, not with * (otherwise they are cut short).
 # Skip phrases — "otp <text>", "declined <text>", "notice <text>": messages containing the text
@@ -192,6 +193,18 @@ rule DEBIT سداد:فاتورة
 رقم	REFERENCE
 في	DATE
 end
+
+# ===================== Bank Alfalah (Pakistan) =====================
+# "PKR 1,500.00 Debited from your A/C: 1234-5***7305 on 21-Dec-26 at 11:36:14"
+# "PKR 25.00 and Tax/Charges 4.00 Debited from your A/C: ..." (tax/charges added to the amount)
+pattern DEBIT {currency} {amount} [and Tax/Charges {fees}] Debited from your A/C: * {account} on {date} => Account debit
+# "SMS Alerts Monthly Fee PKR 250.00 & Tax 40.00 Debited from A/C: 1234-5***7305 on 14-Dec-2026"
+pattern DEBIT Fee {currency} {amount} & Tax {fees} Debited from A/C: * {account} on {date} => Bank fees & charges
+# RAAST: "PKR 3,000.00 sent to NAME BAF from your BAF A/C **7305 on 24-Dec-26 20:09:34 via RAAST Tx ID FT..."
+#        "PKR 75000 sent to NAME Raast ID PK***0102 from your BAF A/C *7305 on 30-Jul-26 17:52 Tx ID FT..."
+pattern DEBIT {currency} {amount} sent to {shop} [Raast ID *] from your * A/C {account} on {date} [via RAAST] Tx ID {ref} => Transfer sent
+# The fee itself arrives as its own "Debited" message, so this notice is not counted again
+notice cash withdrawal limit has been increased
 
 # ===================== STC (mobile, not bank) =====================
 notice Subscribe to sawa
